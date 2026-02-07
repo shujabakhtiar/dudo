@@ -2,11 +2,9 @@
 import { onMounted, ref, onUnmounted } from "vue";
 import gsap from "gsap";
 
-// --- Assets (Placeholders) ---
+// --- Assets ---
 // User should replace these with their own URLs
-const dogImage =
-  "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3Q1OGw0eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eS9kb2cucG5n/giphy.gif"; // Placeholder Dog
-// Using a simple div for cursor, but could be an image
+const dogImage = "https://media.giphy.com/media/26BRL7YrutHKsHtjk/giphy.gif"; // Placeholder Dog
 const cursorImage = "";
 
 // --- Refs ---
@@ -16,6 +14,7 @@ const dogRef = ref(null);
 const yesButton = ref(null);
 const noButton = ref(null);
 const mobileSpot = ref(null);
+const pleaseTooltip = ref(null); // New tooltip ref
 const isMobile = ref(false);
 
 // State
@@ -23,31 +22,18 @@ let mouseX = 0;
 let mouseY = 0;
 let cursorX = 0;
 let cursorY = 0;
-let isGrabbed = false; // If true, animals control the cursor
-let dogDraggedOnce = false; // To ensure dog only grabs once
-let lastMouseMoveTime = Date.now();
-const dogIdleTimeout = 1000; // 1 second
-let dogChaseAnim = null;
+// let isGrabbed = false; // logic removed
+// let dogDraggedOnce = false; // logic removed
 
 onMounted(() => {
-  // 1. Hide system cursor
   document.body.style.cursor = "none";
-
-  // check mobile
   isMobile.value = window.matchMedia("(max-width: 768px)").matches;
 
-  // 2. Mouse Movement Tracking
   window.addEventListener("mousemove", onMouseMove);
   window.addEventListener("touchstart", onTouchStart);
   window.addEventListener("touchmove", onTouchMove);
 
-  // 3. Main Animation Loop for Smooth Cursor
-  gsap.ticker.add(updateCursor);
-
-  // 4. Start Dog Watcher
-  if (!isMobile.value) {
-    gsap.ticker.add(checkDogLogic);
-  }
+  gsap.ticker.add(updateLoop);
 });
 
 onUnmounted(() => {
@@ -55,18 +41,13 @@ onUnmounted(() => {
   window.removeEventListener("mousemove", onMouseMove);
   window.removeEventListener("touchstart", onTouchStart);
   window.removeEventListener("touchmove", onTouchMove);
-  gsap.ticker.remove(updateCursor);
-  gsap.ticker.remove(checkDogLogic);
+  gsap.ticker.remove(updateLoop);
 });
 
 // --- Event Handlers ---
 function onMouseMove(e) {
-  if (isGrabbed) return;
   mouseX = e.clientX;
   mouseY = e.clientY;
-  lastMouseMoveTime = Date.now();
-
-  // Make "No" button jump away
   avoidNoButton(e.clientX, e.clientY);
 }
 
@@ -80,7 +61,6 @@ function onTouchMove(e) {
 function handleTouch(touch) {
   mouseX = touch.clientX;
   mouseY = touch.clientY;
-  lastMouseMoveTime = Date.now();
 
   // Show red spot
   if (mobileSpot.value) {
@@ -90,18 +70,16 @@ function handleTouch(touch) {
       y: mouseY,
       duration: 0.2,
     });
-
-    // Trigger Dog Logic for Mobile
-    if (!isGrabbed && !dogDraggedOnce) {
-      dogGrabSequence(mouseX, mouseY);
-    }
   }
 }
 
-// --- Core Logic ---
-function updateCursor() {
-  if (isGrabbed) return; // Animated by GSAP when grabbed
+// --- Core Loop ---
+function updateLoop() {
+  updateCursor();
+  updateDog();
+}
 
+function updateCursor() {
   // Smooth follow
   const dt = 1.0 - Math.pow(1.0 - 0.2, gsap.ticker.deltaRatio());
   cursorX += (mouseX - cursorX) * dt;
@@ -109,6 +87,77 @@ function updateCursor() {
 
   if (customCursor.value) {
     gsap.set(customCursor.value, { x: cursorX, y: cursorY });
+  }
+}
+
+function updateDog() {
+  if (!dogRef.value) return;
+
+  // Dog Chase Logic: Always run towards cursor
+  // We want it to be relatively fast but smooth
+  // Using a simpler lerp-like follow via gsap.to might stack up too many tweens if called every tick
+  // Better to resolve position in the loop directly or use set
+
+  // Let's use GSAP quickSetter or just set for performance if we do math ourselves,
+  // OR just use a laggy tween. The previous one was duration: 2 which is slow.
+  // User wants it to "run towards". Let's make it faster.
+
+  gsap.to(dogRef.value, {
+    x: cursorX - 50, // offset checks
+    y: cursorY + 50,
+    duration: 1.0,
+    ease: "power1.out",
+    overwrite: "auto",
+  });
+
+  // Check proximity for Tooltip
+  // Dog's "center" approx vs cursor
+  // dog is translate-based from 0,0.
+  // We assume dogRef is at 0,0 and transformed.
+  // The 'gsap.to' updates the transform.
+
+  // We can just calculate distance from cursor to dog's CURRENT transform target (which is cursorX/Y basically)
+  // But strictly, we should check actual distance if we want to know if it "reached" it.
+  // Since we are tweening TO cursorX/Y, "reaching" means close enough.
+
+  // However, gsap.getProperty(dogRef.value, "x") would give current pos.
+  const currentDogX = gsap.getProperty(dogRef.value, "x");
+  const currentDogY = gsap.getProperty(dogRef.value, "y");
+
+  // Distance from cursor
+  // Note: we offset dog by -50, +50 in the tween
+  const targetX = cursorX - 50;
+  const targetY = cursorY + 50;
+
+  const dist = Math.hypot(currentDogX - targetX, currentDogY - targetY);
+
+  // If close, show tooltip
+  if (dist < 30) {
+    showTooltip(true);
+  } else {
+    showTooltip(false);
+  }
+}
+
+function showTooltip(show) {
+  if (!pleaseTooltip.value) return;
+
+  if (show) {
+    // Position tooltip near dog head? or cursor?
+    // Let's create it near cursor
+    gsap.to(pleaseTooltip.value, {
+      x: cursorX,
+      y: cursorY - 50, // above cursor
+      opacity: 1,
+      scale: 1,
+      duration: 0.2,
+    });
+  } else {
+    gsap.to(pleaseTooltip.value, {
+      opacity: 0,
+      scale: 0.8,
+      duration: 0.2,
+    });
   }
 }
 
@@ -121,80 +170,26 @@ function avoidNoButton(mx, my) {
 
   const dist = Math.hypot(mx - centerX, my - centerY);
   if (dist < 150) {
-    // Detection radius
-    // Move button to random spot
     const x = Math.random() * (window.innerWidth - rect.width);
     const y = Math.random() * (window.innerHeight - rect.height);
+    // Use fixed position or transform.
+    // Button is in flow, so better to use transform or set position absolute if not already.
+    // The previous implementation used gsap.to taking x/y which implies transforms if using CSSPlugin
+    // BUT the buttons are in a flex container.
+    // Ideally we'd set position: fixed/absolute on the button once it starts jumping.
+    // Let's just use transforms.
     gsap.to(noButton.value, {
-      x: x - rect.left,
-      y: y - rect.top,
+      x: (Math.random() - 0.5) * 500, // Jump wildly
+      y: (Math.random() - 0.5) * 500,
       duration: 0.3,
+      overwrite: true,
     });
   }
-}
-
-// --- Anim Logic: Dog ---
-function checkDogLogic() {
-  if (isGrabbed || dogDraggedOnce) return;
-
-  // Dog Chase Effect (Always creeping towards cursor)
-  // We'll map dog position slowly to cursor
-  gsap.to(dogRef.value, {
-    x: cursorX - 50, // offset slightly
-    y: cursorY + 50,
-    duration: 2, // slow follow
-    ease: "linear",
-  });
-
-  // Check idle time
-  if (Date.now() - lastMouseMoveTime > dogIdleTimeout) {
-    dogGrabSequence(cursorX, cursorY);
-  }
-}
-
-function dogGrabSequence(targetX, targetY) {
-  if (isGrabbed || dogDraggedOnce) return;
-  isGrabbed = true;
-
-  // Dog pounces on cursor
-  gsap.to(dogRef.value, {
-    x: targetX,
-    y: targetY,
-    duration: 0.3,
-    ease: "back.out(1.7)",
-    onComplete: () => {
-      // Drag to Yes
-      const yesRect = yesButton.value.getBoundingClientRect();
-      const yesX = yesRect.left + yesRect.width / 2;
-      const yesY = yesRect.top + yesRect.height / 2;
-
-      gsap.to([dogRef.value, customCursor.value], {
-        x: yesX,
-        y: yesY,
-        duration: 1,
-        ease: "power2.inOut",
-        onComplete: () => {
-          isGrabbed = false;
-          dogDraggedOnce = true;
-          // Reset Mouse vars so it doesn't snap back immediately
-          mouseX = yesX;
-          mouseY = yesY;
-          cursorX = yesX;
-          cursorY = yesY;
-
-          // Move dog away or keep him there?
-          // Let's make him sit there or move slightly away so he's not blocking the button
-          gsap.to(dogRef.value, { x: yesX + 100, y: yesY + 50, duration: 1 });
-        },
-      });
-    },
-  });
 }
 </script>
 
 <template>
   <div class="valentine-container" ref="mainContainer">
-    <!-- Center Content -->
     <div class="content">
       <h1 class="title">Sandy, will you be my valentine?</h1>
       <div class="buttons">
@@ -205,35 +200,26 @@ function dogGrabSequence(targetX, targetY) {
       </div>
     </div>
 
-    <!-- Characters -->
-    <img
-      ref="dogRef"
-      class="character dog"
-      src="https://media1.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3Q1OGw0eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eS9kb2cucG5n/giphy.gif"
-      alt="Dog"
-    />
-    <!-- Using a generic placeholder URL, user to replace -->
+    <img ref="dogRef" class="character dog" :src="dogImage" alt="Dog" />
 
-    <!-- Custom Pointer -->
     <div class="custom-cursor" ref="customCursor"></div>
-
-    <!-- Mobile Touch Spot -->
     <div class="mobile-spot" ref="mobileSpot"></div>
+
+    <!-- Tooltip -->
+    <div class="please-tooltip" ref="pleaseTooltip">Please?</div>
   </div>
 </template>
 
 <style scoped>
-/* Reset & Base */
 .valentine-container {
   width: 100vw;
   height: 100vh;
-  background-color: #ffd1dc; /* Soft Pink */
+  background-color: #ffd1dc;
   display: flex;
   justify-content: center;
   align-items: center;
   overflow: hidden;
   position: relative;
-  /* Hide default cursor here too just in case */
   cursor: none;
 }
 
@@ -243,7 +229,7 @@ function dogGrabSequence(targetX, targetY) {
 }
 
 .title {
-  font-family: "Comic Sans MS", "Chalkboard SE", sans-serif; /* Playful font */
+  font-family: "Comic Sans MS", "Chalkboard SE", sans-serif;
   font-size: 3rem;
   color: #d6336c;
   margin-bottom: 2rem;
@@ -260,7 +246,7 @@ function dogGrabSequence(targetX, targetY) {
   font-size: 1.5rem;
   border: none;
   border-radius: 50px;
-  cursor: none; /* Hide default cursor on hover too */
+  cursor: none;
   transition: transform 0.2s;
   font-weight: bold;
 }
@@ -280,7 +266,6 @@ function dogGrabSequence(targetX, targetY) {
   color: #ff6b6b;
 }
 
-/* Characters */
 .character {
   position: absolute;
   width: 100px;
@@ -290,30 +275,18 @@ function dogGrabSequence(targetX, targetY) {
   top: 0;
   left: 0;
 }
-.cat {
-  /* Initial pos: Top Left Corner? or fixed somewhere */
-  /* We actally let GSAP handle position mainly, but let's default it to top-left offscreen-ish or corner */
-}
-.dog {
-  /* Dog starts somewhere else */
-  top: auto;
-  bottom: 0;
-  right: 0;
-}
 
-/* Custom Cursor */
 .custom-cursor {
   position: fixed;
   top: 0;
   left: 0;
   width: 20px;
   height: 20px;
-  background-color: #333; /* Dark spot as pointer */
+  background-color: #333;
   border-radius: 50%;
   pointer-events: none;
   z-index: 9999;
-  transform: translate(-50%, -50%); /* Center on coords */
-  /* If using an image, set background-image here */
+  transform: translate(-50%, -50%);
 }
 
 .mobile-spot {
@@ -328,5 +301,22 @@ function dogGrabSequence(targetX, targetY) {
   z-index: 9998;
   transform: translate(-50%, -50%);
   opacity: 0;
+}
+
+.please-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  background: white;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-family: "Comic Sans MS", sans-serif;
+  font-weight: bold;
+  color: #ff6b6b;
+  pointer-events: none;
+  z-index: 10000;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.8);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
 }
 </style>

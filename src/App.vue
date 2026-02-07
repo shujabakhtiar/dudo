@@ -411,25 +411,33 @@ async function onYes() {
 
 .success-content {
   text-align: center;
-  padding: 2rem;
+  padding: 1.5rem;
   background: white;
   border-radius: 30px;
   box-shadow: 0 10px 30px rgba(214, 51, 108, 0.2);
   border: 5px solid #ff6b6b;
+  max-width: 90vw;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
 .success-title {
   font-family: "Comic Sans MS", cursive;
-  font-size: 3rem;
+  font-size: 2.5rem;
   color: #d6336c;
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
 }
 
 .celebration-video {
   width: 100%;
-  max-width: 500px;
+  max-width: 350px;
+  max-height: 50vh;
+  object-fit: cover;
   border-radius: 20px;
-  margin: 1rem 0;
+  margin: 0.5rem 0;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
 }
 

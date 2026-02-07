@@ -120,22 +120,20 @@ function updateDog() {
       
       // Stop moving
       gsap.killTweensOf(dogRef.value);
-      // Face the cursor while sitting
-      gsap.to(dogRef.value, {
-        scaleX: targetX > currentDogX ? 1 : -1,
-        duration: 0.1
+      // Face the cursor while sitting (instant flip)
+      gsap.set(dogRef.value, {
+        scaleX: targetX > currentDogX ? -1 : 1
       });
   } else if (idleTime > 500) {
       // Chase mode -> RUN/STAND animation
       
-      // Move towards cursor
+      // Move towards cursor (no flipping during the run)
       gsap.to(dogRef.value, {
           x: targetX, 
           y: targetY,
           duration: 3.0, // Slower duration (3s)
           ease: "power1.out",
-          overwrite: "auto",
-          scaleX: targetX > currentDogX ? 1 : -1 // Face direction of movement
+          overwrite: "auto"
       });
 
       // Show tooltip is hidden when chasing
@@ -153,6 +151,11 @@ function updateDog() {
       currentDogImage.value = DOG_STAND;
       gsap.killTweensOf(dogRef.value);
       showTooltip(false);
+
+      // Face the cursor while idle (instant flip)
+      gsap.set(dogRef.value, {
+        scaleX: cursorX > currentDogX ? -1 : 1
+      });
   }
 }
 

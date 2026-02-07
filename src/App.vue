@@ -4,8 +4,6 @@ import gsap from "gsap";
 
 // --- Assets (Placeholders) ---
 // User should replace these with their own URLs
-const catImage =
-  "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3Q1OGw0eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eS9jYXQucG5n/giphy.gif"; // Placeholder Cat
 const dogImage =
   "https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3Q1OGw0eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eS9kb2cucG5n/giphy.gif"; // Placeholder Dog
 // Using a simple div for cursor, but could be an image
@@ -14,7 +12,6 @@ const cursorImage = "";
 // --- Refs ---
 const mainContainer = ref(null);
 const customCursor = ref(null);
-const catRef = ref(null);
 const dogRef = ref(null);
 const yesButton = ref(null);
 const noButton = ref(null);
@@ -27,9 +24,9 @@ let mouseY = 0;
 let cursorX = 0;
 let cursorY = 0;
 let isGrabbed = false; // If true, animals control the cursor
+let dogDraggedOnce = false; // To ensure dog only grabs once
 let lastMouseMoveTime = Date.now();
 const dogIdleTimeout = 1000; // 1 second
-const catDelay = 2000; // 2 seconds
 let dogChaseAnim = null;
 
 onMounted(() => {
@@ -47,10 +44,7 @@ onMounted(() => {
   // 3. Main Animation Loop for Smooth Cursor
   gsap.ticker.add(updateCursor);
 
-  // 4. Start Cat Sequence
-  setTimeout(startCatSequence, catDelay);
-
-  // 5. Start Dog Watcher
+  // 4. Start Dog Watcher
   if (!isMobile.value) {
     gsap.ticker.add(checkDogLogic);
   }
@@ -98,7 +92,7 @@ function handleTouch(touch) {
     });
 
     // Trigger Dog Logic for Mobile
-    if (!isGrabbed) {
+    if (!isGrabbed && !dogDraggedOnce) {
       dogGrabSequence(mouseX, mouseY);
     }
   }
@@ -139,43 +133,9 @@ function avoidNoButton(mx, my) {
   }
 }
 
-// --- Anim Logic: Cat ---
-function startCatSequence() {
-  if (isGrabbed) return;
-
-  isGrabbed = true;
-
-  // 1. Move Cat to Cursor
-  gsap.to(catRef.value, {
-    x: cursorX,
-    y: cursorY,
-    duration: 1,
-    ease: "power2.out",
-    onComplete: () => {
-      // 2. "Grab" cursor (parent visuals conceptually)
-      // drag both to Yes button
-      const yesRect = yesButton.value.getBoundingClientRect();
-      const targetX = yesRect.left + yesRect.width / 2;
-      const targetY = yesRect.top + yesRect.height / 2;
-
-      gsap.to([catRef.value, customCursor.value], {
-        x: targetX,
-        y: targetY,
-        duration: 1.5,
-        ease: "power1.inOut",
-        onComplete: () => {
-          isGrabbed = false;
-          // Reset cat or keeping him there? Let's move him back to corner
-          gsap.to(catRef.value, { x: 0, y: 0, duration: 1, delay: 0.5 });
-        },
-      });
-    },
-  });
-}
-
 // --- Anim Logic: Dog ---
 function checkDogLogic() {
-  if (isGrabbed) return;
+  if (isGrabbed || dogDraggedOnce) return;
 
   // Dog Chase Effect (Always creeping towards cursor)
   // We'll map dog position slowly to cursor
@@ -193,7 +153,7 @@ function checkDogLogic() {
 }
 
 function dogGrabSequence(targetX, targetY) {
-  if (isGrabbed) return;
+  if (isGrabbed || dogDraggedOnce) return;
   isGrabbed = true;
 
   // Dog pounces on cursor
@@ -215,11 +175,16 @@ function dogGrabSequence(targetX, targetY) {
         ease: "power2.inOut",
         onComplete: () => {
           isGrabbed = false;
+          dogDraggedOnce = true;
           // Reset Mouse vars so it doesn't snap back immediately
           mouseX = yesX;
           mouseY = yesY;
           cursorX = yesX;
           cursorY = yesY;
+
+          // Move dog away or keep him there?
+          // Let's make him sit there or move slightly away so he's not blocking the button
+          gsap.to(dogRef.value, { x: yesX + 100, y: yesY + 50, duration: 1 });
         },
       });
     },
@@ -241,13 +206,6 @@ function dogGrabSequence(targetX, targetY) {
     </div>
 
     <!-- Characters -->
-    <img
-      ref="catRef"
-      class="character cat"
-      src="https://media3.giphy.com/media/v1.Y2lkPTc5MGI3NjExM3Q1OGw0eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eXQ4eS9jYXQucG5n/giphy.gif"
-      alt="Cat"
-    />
-    <!-- Using a generic placeholder URL, user to replace -->
     <img
       ref="dogRef"
       class="character dog"

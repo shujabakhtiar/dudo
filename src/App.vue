@@ -1,6 +1,7 @@
 <script setup>
-import { onMounted, ref, onUnmounted } from "vue";
+import { onMounted, ref, onUnmounted, nextTick } from "vue";
 import gsap from "gsap";
+import confetti from "canvas-confetti";
 
 // --- Assets ---
 // User should replace these with their own URLs
@@ -17,7 +18,9 @@ const yesButton = ref(null);
 const noButton = ref(null);
 const mobileSpot = ref(null);
 const pleaseTooltip = ref(null); // New tooltip ref
+const successOverlay = ref(null);
 const isMobile = ref(false);
+const showSuccess = ref(false);
 
 const currentDogImage = ref(DOG_STAND);
 
@@ -209,14 +212,35 @@ function avoidNoButton(mx, my) {
     });
   }
 }
+// --- Success Action ---
+async function onYes() {
+  showSuccess.value = true;
+  
+  // Confetti burst
+  confetti({
+    particleCount: 150,
+    spread: 70,
+    origin: { y: 0.6 },
+    colors: ["#ff6b6b", "#ff9ff3", "#feca57", "#ff9f43", "#ff6b6b"]
+  });
+
+  await nextTick();
+
+  if (successOverlay.value) {
+    gsap.fromTo(successOverlay.value, 
+      { opacity: 0, scale: 0.5 },
+      { opacity: 1, scale: 1, duration: 0.5, ease: "back.out(1.7)" }
+    );
+  }
+}
 </script>
 
 <template>
   <div class="valentine-container" ref="mainContainer">
     <div class="content">
       <h1 class="title">Sandy, will you be my valentine?</h1>
-      <div class="buttons">
-        <button class="btn yes-btn" ref="yesButton" @click="$emit('yes')">
+      <div class="buttons" v-if="!showSuccess">
+        <button class="btn yes-btn" ref="yesButton" @click="onYes">
           Yes
         </button>
         <button class="btn no-btn" ref="noButton">No</button>
@@ -230,6 +254,22 @@ function avoidNoButton(mx, my) {
 
     <!-- Tooltip -->
     <div class="please-tooltip" ref="pleaseTooltip">Please?</div>
+
+    <!-- Success Overlay -->
+    <div v-if="showSuccess" class="success-overlay" ref="successOverlay">
+      <div class="success-content">
+        <h2 class="success-title">Yay!!! ❤️</h2>
+        <video 
+          src="/celebration.mp4" 
+          autoplay 
+          loop 
+          muted 
+          playsinline
+          class="celebration-video"
+        ></video>
+        <p class="success-text">I knew you'd say yes!</p>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -353,5 +393,49 @@ function avoidNoButton(mx, my) {
   border-width: 6px 6px 0;
   border-style: solid;
   border-color: #ff6b6b transparent transparent transparent;
+}
+
+/* Success Overlay */
+.success-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(255, 209, 220, 0.95);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 20000;
+}
+
+.success-content {
+  text-align: center;
+  padding: 2rem;
+  background: white;
+  border-radius: 30px;
+  box-shadow: 0 10px 30px rgba(214, 51, 108, 0.2);
+  border: 5px solid #ff6b6b;
+}
+
+.success-title {
+  font-family: "Comic Sans MS", cursive;
+  font-size: 3rem;
+  color: #d6336c;
+  margin-bottom: 1rem;
+}
+
+.celebration-video {
+  width: 100%;
+  max-width: 500px;
+  border-radius: 20px;
+  margin: 1rem 0;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.success-text {
+  font-family: "Comic Sans MS", cursive;
+  font-size: 1.5rem;
+  color: #ff6b6b;
 }
 </style>

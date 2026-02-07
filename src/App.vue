@@ -4,7 +4,9 @@ import gsap from "gsap";
 
 // --- Assets ---
 // User should replace these with their own URLs
-const dogImage = "https://media.giphy.com/media/26BRL7YrutHKsHtjk/giphy.gif"; // Placeholder Dog
+const DOG_RUN = "/dogrun.png";
+const DOG_STAND = "/dogstand.png";
+const DOG_SIT = "/dogsit.png"; // Placeholder Dog
 const cursorImage = "";
 
 // --- Refs ---
@@ -17,16 +19,23 @@ const mobileSpot = ref(null);
 const pleaseTooltip = ref(null); // New tooltip ref
 const isMobile = ref(false);
 
+const currentDogImage = ref(DOG_STAND);
+
 // State
 let mouseX = 0;
 let mouseY = 0;
 let cursorX = 0;
 let cursorY = 0;
+let lastMouseMoveTime = Date.now();
 // let isGrabbed = false; // logic removed
 // let dogDraggedOnce = false; // logic removed
 
+let lastAnimationToggle = 0;
+let isRunnerState = false;
+
 onMounted(() => {
   document.body.style.cursor = "none";
+  window.gsap = gsap; // Expose for debugging
   isMobile.value = window.matchMedia("(max-width: 768px)").matches;
 
   window.addEventListener("mousemove", onMouseMove);
@@ -48,6 +57,7 @@ onUnmounted(() => {
 function onMouseMove(e) {
   mouseX = e.clientX;
   mouseY = e.clientY;
+  lastMouseMoveTime = Date.now();
   avoidNoButton(e.clientX, e.clientY);
 }
 
@@ -93,49 +103,56 @@ function updateCursor() {
 function updateDog() {
   if (!dogRef.value) return;
 
-  // Dog Chase Logic: Always run towards cursor
-  // We want it to be relatively fast but smooth
-  // Using a simpler lerp-like follow via gsap.to might stack up too many tweens if called every tick
-  // Better to resolve position in the loop directly or use set
-
-  // Let's use GSAP quickSetter or just set for performance if we do math ourselves,
-  // OR just use a laggy tween. The previous one was duration: 2 which is slow.
-  // User wants it to "run towards". Let's make it faster.
-
-  gsap.to(dogRef.value, {
-    x: cursorX - 50, // offset checks
-    y: cursorY + 50,
-    duration: 1.0,
-    ease: "power1.out",
-    overwrite: "auto",
-  });
-
-  // Check proximity for Tooltip
-  // Dog's "center" approx vs cursor
-  // dog is translate-based from 0,0.
-  // We assume dogRef is at 0,0 and transformed.
-  // The 'gsap.to' updates the transform.
-
-  // We can just calculate distance from cursor to dog's CURRENT transform target (which is cursorX/Y basically)
-  // But strictly, we should check actual distance if we want to know if it "reached" it.
-  // Since we are tweening TO cursorX/Y, "reaching" means close enough.
-
-  // However, gsap.getProperty(dogRef.value, "x") would give current pos.
+  const idleTime = Date.now() - lastMouseMoveTime;
   const currentDogX = gsap.getProperty(dogRef.value, "x");
   const currentDogY = gsap.getProperty(dogRef.value, "y");
-
-  // Distance from cursor
-  // Note: we offset dog by -50, +50 in the tween
+  
   const targetX = cursorX - 50;
   const targetY = cursorY + 50;
-
+  
   const dist = Math.hypot(currentDogX - targetX, currentDogY - targetY);
 
-  // If close, show tooltip
+  // Behavior Logic
   if (dist < 30) {
-    showTooltip(true);
+      // Close to cursor -> SIT
+      currentDogImage.value = DOG_SIT;
+      showTooltip(true);
+      
+      // Stop moving
+      gsap.killTweensOf(dogRef.value);
+      // Face the cursor while sitting
+      gsap.to(dogRef.value, {
+        scaleX: targetX > currentDogX ? 1 : -1,
+        duration: 0.1
+      });
+  } else if (idleTime > 500) {
+      // Chase mode -> RUN/STAND animation
+      
+      // Move towards cursor
+      gsap.to(dogRef.value, {
+          x: targetX, 
+          y: targetY,
+          duration: 3.0, // Slower duration (3s)
+          ease: "power1.out",
+          overwrite: "auto",
+          scaleX: targetX > currentDogX ? 1 : -1 // Face direction of movement
+      });
+
+      // Show tooltip is hidden when chasing
+      showTooltip(false);
+
+      // Animate: Toggle between Run and Stand
+      const now = Date.now();
+      if (now - lastAnimationToggle > 200) { // Slower toggle
+          isRunnerState = !isRunnerState;
+          currentDogImage.value = isRunnerState ? DOG_RUN : DOG_STAND;
+          lastAnimationToggle = now;
+      }
   } else {
-    showTooltip(false);
+      // Idle/Stopped -> STAND
+      currentDogImage.value = DOG_STAND;
+      gsap.killTweensOf(dogRef.value);
+      showTooltip(false);
   }
 }
 
@@ -143,11 +160,14 @@ function showTooltip(show) {
   if (!pleaseTooltip.value) return;
 
   if (show) {
-    // Position tooltip near dog head? or cursor?
-    // Let's create it near cursor
+    // Position tooltip relative to the dog
+    if (!dogRef.value) return;
+    const dogX = gsap.getProperty(dogRef.value, "x");
+    const dogY = gsap.getProperty(dogRef.value, "y");
+
     gsap.to(pleaseTooltip.value, {
-      x: cursorX,
-      y: cursorY - 50, // above cursor
+      x: dogX + 50, // Center on dog (dog width is 100px)
+      y: dogY - 30, // Above dog
       opacity: 1,
       scale: 1,
       duration: 0.2,
@@ -200,7 +220,7 @@ function avoidNoButton(mx, my) {
       </div>
     </div>
 
-    <img ref="dogRef" class="character dog" :src="dogImage" alt="Dog" />
+    <img ref="dogRef" class="character dog" :src="currentDogImage" alt="Dog" />
 
     <div class="custom-cursor" ref="customCursor"></div>
     <div class="mobile-spot" ref="mobileSpot"></div>
@@ -308,8 +328,9 @@ function avoidNoButton(mx, my) {
   top: 0;
   left: 0;
   background: white;
-  padding: 5px 10px;
-  border-radius: 10px;
+  padding: 8px 15px;
+  border-radius: 20px;
+  border: 2px solid #ff6b6b;
   font-family: "Comic Sans MS", sans-serif;
   font-weight: bold;
   color: #ff6b6b;
@@ -318,5 +339,16 @@ function avoidNoButton(mx, my) {
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.8);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+
+.please-tooltip::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 6px 6px 0;
+  border-style: solid;
+  border-color: #ff6b6b transparent transparent transparent;
 }
 </style>
